@@ -2957,16 +2957,37 @@ void PlaybackThread::listAppVolumes(std::set<media::AppVolume> &container)
 {
     audio_utils::lock_guard _l(mutex());
 
+    std::map<String8, media::AppVolume> byPackage;
+    for (const auto& existing : container) {
+        byPackage[existing.packageName] = existing;
+    }
+
     for (const sp<IAfTrackBase>& track : mTracks) {
-        if (!track->getPackageName().empty()) {
+        const String8 pkg = track->getPackageName();
+        if (pkg.empty()) {
+            continue;
+        }
+        const bool isActive = mActiveTracks.count(track) > 0;
+        auto it = byPackage.find(pkg);
+        if (it == byPackage.end()) {
             media::AppVolume av;
-            av.packageName = track->getPackageName();
+            av.packageName = pkg;
             av.muted = track->isAppMuted();
             av.volume = track->getAppVolume();
-            av.active = mActiveTracks.count(track) > 0;
-
-            container.insert(av);
+            av.active = isActive;
+            byPackage.emplace(pkg, std::move(av));
+        } else {
+            it->second.active = it->second.active || isActive;
+            it->second.muted = it->second.muted || track->isAppMuted();
+            if (isActive) {
+                it->second.volume = track->getAppVolume();
+            }
         }
+    }
+
+    container.clear();
+    for (auto& [_, av] : byPackage) {
+        container.insert(std::move(av));
     }
 }
 
