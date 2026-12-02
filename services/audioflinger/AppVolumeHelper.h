@@ -17,6 +17,8 @@
 
 #pragma once
 
+#include <algorithm>
+#include <cmath>
 #include <map>
 #include <set>
 #include <vector>
@@ -33,6 +35,8 @@ inline float appVolumeAdjust(float volume, const sp<IAfTrackBase>& track) {
 
 class AppVolumeHelper {
 public:
+    static constexpr size_t kMaxConfigs = 256;
+
     void applyToTrack(const sp<IAfTrack>& track) const {
         String8 pkg = track->getPackageName();
         if (pkg.empty()) return;
@@ -44,16 +48,27 @@ public:
 
     status_t setVolume(const String8& packageName, float value,
             const std::map<audio_io_handle_t, sp<IAfPlaybackThread>>& threads) {
+        if (packageName.empty() || !std::isfinite(value)) {
+            return BAD_VALUE;
+        }
+        value = std::clamp(value, 0.0f, 1.0f);
+        auto it = mConfigs.find(packageName);
+        if (it == mConfigs.end() && value != 1.0f && mConfigs.size() >= kMaxConfigs) {
+            return NO_MEMORY;
+        }
         for (auto& [handle, thread] : threads) {
             if (thread) thread->setAppVolume(packageName, value);
         }
-        auto it = mConfigs.find(packageName);
         if (it == mConfigs.end()) {
-            media::AppVolume vol;
-            vol.packageName = packageName;
-            vol.volume = value;
-            vol.muted = false;
-            mConfigs[packageName] = vol;
+            if (value != 1.0f) {
+                media::AppVolume vol;
+                vol.packageName = packageName;
+                vol.volume = value;
+                vol.muted = false;
+                mConfigs[packageName] = vol;
+            }
+        } else if (value == 1.0f && !it->second.muted) {
+            mConfigs.erase(it);
         } else {
             it->second.volume = value;
         }
@@ -62,16 +77,26 @@ public:
 
     status_t setMute(const String8& packageName, bool value,
             const std::map<audio_io_handle_t, sp<IAfPlaybackThread>>& threads) {
+        if (packageName.empty()) {
+            return BAD_VALUE;
+        }
+        auto it = mConfigs.find(packageName);
+        if (it == mConfigs.end() && value && mConfigs.size() >= kMaxConfigs) {
+            return NO_MEMORY;
+        }
         for (auto& [handle, thread] : threads) {
             if (thread) thread->setAppMute(packageName, value);
         }
-        auto it = mConfigs.find(packageName);
         if (it == mConfigs.end()) {
-            media::AppVolume vol;
-            vol.packageName = packageName;
-            vol.volume = 1.0f;
-            vol.muted = value;
-            mConfigs[packageName] = vol;
+            if (value) {
+                media::AppVolume vol;
+                vol.packageName = packageName;
+                vol.volume = 1.0f;
+                vol.muted = true;
+                mConfigs[packageName] = vol;
+            }
+        } else if (!value && it->second.volume == 1.0f) {
+            mConfigs.erase(it);
         } else {
             it->second.muted = value;
         }
@@ -80,6 +105,9 @@ public:
 
     status_t listVolumes(std::vector<media::AppVolume>* vols,
             const std::map<audio_io_handle_t, sp<IAfPlaybackThread>>& threads) const {
+        if (vols == nullptr) {
+            return BAD_VALUE;
+        }
         std::set<media::AppVolume> volSet;
         for (auto& [handle, thread] : threads) {
             if (thread) thread->listAppVolumes(volSet);

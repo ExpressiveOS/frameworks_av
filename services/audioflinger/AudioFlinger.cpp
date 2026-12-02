@@ -2042,18 +2042,42 @@ uint32_t AudioFlinger::getInputFramesLost(audio_io_handle_t ioHandle) const
 
 status_t AudioFlinger::listAppVolumes(std::vector<media::AppVolume> *vols)
 {
+    const uid_t callingUid = IPCThreadState::self()->getCallingUid();
+    if (!isServiceUid(callingUid) &&
+        !getPermissionProvider()
+                 .checkPermission(PermissionEnum::MODIFY_AUDIO_ROUTING, callingUid)
+                 .value_or(false)) {
+        ALOGW("%s: Permission denied for UID %d", __func__, callingUid);
+        return PERMISSION_DENIED;
+    }
     audio_utils::lock_guard _l(mutex());
     return mAppVolumeHelper.listVolumes(vols, mPlaybackThreads);
 }
 
 status_t AudioFlinger::setAppVolume(const String8& packageName, const float value)
 {
+    const uid_t callingUid = IPCThreadState::self()->getCallingUid();
+    if (!isServiceUid(callingUid) &&
+        !getPermissionProvider()
+                 .checkPermission(PermissionEnum::MODIFY_AUDIO_ROUTING, callingUid)
+                 .value_or(false)) {
+        ALOGW("%s: Permission denied for UID %d", __func__, callingUid);
+        return PERMISSION_DENIED;
+    }
     audio_utils::lock_guard _l(mutex());
     return mAppVolumeHelper.setVolume(packageName, value, mPlaybackThreads);
 }
 
 status_t AudioFlinger::setAppMute(const String8& packageName, const bool value)
 {
+    const uid_t callingUid = IPCThreadState::self()->getCallingUid();
+    if (!isServiceUid(callingUid) &&
+        !getPermissionProvider()
+                 .checkPermission(PermissionEnum::MODIFY_AUDIO_ROUTING, callingUid)
+                 .value_or(false)) {
+        ALOGW("%s: Permission denied for UID %d", __func__, callingUid);
+        return PERMISSION_DENIED;
+    }
     audio_utils::lock_guard _l(mutex());
     return mAppVolumeHelper.setMute(packageName, value, mPlaybackThreads);
 }
