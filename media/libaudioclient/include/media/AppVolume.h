@@ -28,9 +28,9 @@ namespace media {
     class AppVolume : public Parcelable {
     public:
         String8 packageName;
-        bool muted;
-        float volume;
-        bool active;
+        bool muted = false;
+        float volume = 1.0f;
+        bool active = false;
 
         bool operator <(const AppVolume &obj) const {
             if (active != obj.active) return active < obj.active;
@@ -80,6 +80,6 @@ namespace media {
         return aidl;
     }
 } // namespace media
-};  // namespace android
+}  // namespace android
 
 #endif // APP_VOLUME_H
